@@ -5,14 +5,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MP_TYPE_NUMBER 0
-#define MP_TYPE_OPERATOR 1
-#define MP_TYPE_BRACET 2
+typedef enum {
+  TOKEN_TYPE_NUMBER,
+  TOKEN_TYPE_OPERATOR,
+  TOKEN_TYPE_BRACET
+} TokenType;
+
+typedef enum {
+  TOKEN_VALUE_TYPE_INT,
+  TOKEN_VALUE_TYPE_FLOAT,
+  TOKEN_VALUE_TYPE_SYMBOL
+} TokenValueType;
 
 typedef struct {
-  int type;
-  int value;
-  bool valid;
+  TokenType token_type;
+  TokenValueType token_value_type;
+  union {
+    int i_value;
+    float f_value;
+    char symbol;
+  } value;
 } Token;
 
 typedef struct {
@@ -32,7 +44,11 @@ int apply(int a, int b, char op);
 bool has_precedence(char op1, char op2);
 
 void add_to_tokens_list(TokenList *list, Token token);
-void add_to_tokens(TokenList *list, int type, int value, bool valid);
+
+void add_to_tokens_i(TokenList *list, TokenType token_type, int value);
+void add_to_tokens_f(TokenList *list, TokenType token_type, float value);
+void add_to_tokens_symbol(TokenList *list, TokenType token_type,
+                          TokenValueType type, char symbol);
 
 TokenList *init_token_list(size_t size);
 void free_list(TokenList *list);
@@ -85,20 +101,21 @@ void resolve_expression(TokenList *token_list) {
   for (size_t i = 0; i < token_list->count; i++) {
     Token t = token_list->list[i];
 
-    if (t.type == MP_TYPE_NUMBER) {
-      operands[op_top++] = t.value;
+    if (t.token_type == TOKEN_TYPE_NUMBER) {
+      operands[op_top++] = t.value.i_value;
 
-    } else if (t.type == MP_TYPE_OPERATOR) {
+    } else if (t.token_type == TOKEN_TYPE_OPERATOR) {
       // applica operatori con precedenza >= corrente
-      while (or_top > 0 && has_precedence(t.value, operators[or_top - 1])) {
+      while (or_top > 0 &&
+             has_precedence(t.value.i_value, operators[or_top - 1])) {
         int b = operands[--op_top];
         int a = operands[--op_top];
         operands[op_top++] = apply(a, b, operators[--or_top]);
       }
-      operators[or_top++] = t.value;
+      operators[or_top++] = t.value.i_value;
 
-    } else if (t.type == MP_TYPE_BRACET) {
-      if (t.value == '(') {
+    } else if (t.token_type == TOKEN_TYPE_BRACET) {
+      if (t.value.symbol == '(') {
         operators[or_top++] = '(';
       } else { // ')'
         while (operators[or_top - 1] != '(') {
@@ -120,6 +137,7 @@ void resolve_expression(TokenList *token_list) {
 
   printf("Result: %d\n", operands[0]);
 }
+
 // ========= Helper methods ===========
 int apply(int a, int b, char op) {
   switch (op) {
@@ -148,9 +166,11 @@ bool has_precedence(char op1, char op2) {
   return true;
 }
 
+// stdtod
 void is_number(char c, TokenList *token_list) {
   if (isdigit(c))
-    add_to_tokens(token_list, MP_TYPE_NUMBER, c - '0', true);
+    add_to_tokens_i(token_list, TOKEN_TYPE_NUMBER, c - '0');
+  // add_to_tokens(token_list, MP_TYPE_NUMBER, c - '0', true);
 }
 
 void is_symbol(char c, TokenList *token_list) {
@@ -162,14 +182,18 @@ void is_symbol(char c, TokenList *token_list) {
 
   for (size_t i = 0; i < sizeof(brakets); i++) {
     if (c == brakets[i]) {
-      add_to_tokens(token_list, MP_TYPE_BRACET, c, true);
+      add_to_tokens_symbol(token_list, TOKEN_TYPE_BRACET,
+                           TOKEN_VALUE_TYPE_SYMBOL, c);
+      // add_to_tokens(token_list, MP_TYPE_BRACET, c, true);
       return;
     }
   }
 
   for (size_t i = 0; i < sizeof(operators); i++) {
     if (c == operators[i]) {
-      add_to_tokens(token_list, MP_TYPE_OPERATOR, c, true);
+      add_to_tokens_symbol(token_list, TOKEN_TYPE_OPERATOR,
+                           TOKEN_VALUE_TYPE_SYMBOL, c);
+      // add_to_tokens(token_list, MP_TYPE_OPERATOR, c, true);
       return;
     }
   }
@@ -189,12 +213,33 @@ void add_to_tokens_list(TokenList *list, Token token) {
   list->list[list->count++] = token;
 }
 
-void add_to_tokens(TokenList *list, int type, int value, bool valid) {
+void add_to_tokens_i(TokenList *list, TokenType type, int value) {
+  if (!list)
+    exit(-1);
+
+  list->list[list->count++] = (Token){.token_type = type,
+                                      .token_value_type = TOKEN_VALUE_TYPE_INT,
+                                      .value.i_value = value};
+}
+
+void add_to_tokens_f(TokenList *list, TokenType type, float value) {
   if (!list)
     exit(-1);
 
   list->list[list->count++] =
-      (Token){.type = type, .value = value, .valid = valid};
+      (Token){.token_type = type,
+              .token_value_type = TOKEN_VALUE_TYPE_FLOAT,
+              .value.f_value = value};
+}
+
+void add_to_tokens_symbol(TokenList *list, TokenType token_type,
+                          TokenValueType value_type, char symbol) {
+  if (!list)
+    exit(-1);
+
+  list->list[list->count++] = (Token){.token_type = token_type,
+                                      .token_value_type = value_type,
+                                      .value.symbol = symbol};
 }
 
 TokenList *init_token_list(size_t size) {
